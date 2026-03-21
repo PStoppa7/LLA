@@ -9,36 +9,36 @@ const bcrypt = require('bcrypt');
 const bodyParser = require('body-parser');
 const multer = require('multer');
 const xss = require('xss');
+const { S3Client, PutObjectCommand, GetObjectCommand } = require('@aws-sdk/client-s3');
 require('dotenv').config();
 
 // Database imports
 const db = require('./db/database');
+const { query } = require('./db/connection');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const PRIVATE_DIR = fs.existsSync(path.join(__dirname, 'Private'))
+  ? path.join(__dirname, 'Private')
+  : path.join(__dirname, 'private');
 
 const SUBMISSIONS_DIR = path.join(__dirname, 'submissions');
+const TASKS_DIR = path.join(__dirname, 'task-files');
+const S3_BUCKET = process.env.S3_BUCKET || '';
+const S3_REGION = process.env.AWS_REGION || process.env.S3_REGION || 'us-east-1';
+const isS3Enabled = Boolean(S3_BUCKET);
+const s3Client = isS3Enabled ? new S3Client({ region: S3_REGION }) : null;
 
 // Ensure submissions directory exists
 if (!fs.existsSync(SUBMISSIONS_DIR)) {
   fs.mkdirSync(SUBMISSIONS_DIR, { recursive: true });
 }
-
-// Configure multer for file uploads
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, SUBMISSIONS_DIR);
-  },
-  filename: (req, file, cb) => {
-    const userId = req.session.userId || 'anon';
-    const timestamp = Date.now();
-    const originalName = file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_');
-    cb(null, `${userId}_${timestamp}_${originalName}`);
-  }
-});
+if (!fs.existsSync(TASKS_DIR)) {
+  fs.mkdirSync(TASKS_DIR, { recursive: true });
+}
 
 const upload = multer({
-  storage: storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
   fileFilter: (req, file, cb) => {
     const allowedTypes = /\.(pdf|doc|docx|txt|jpg|jpeg|png)$/i;
@@ -50,8 +50,37 @@ const upload = multer({
   }
 });
 
+const uploadTaskAttachment = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 }, // 15MB
+  fileFilter: (req, file, cb) => {
+    const allowedTypes = /\.(pdf|doc|docx|txt|jpg|jpeg|png|ppt|pptx)$/i;
+    if (allowedTypes.test(file.originalname)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Invalid file type. Allowed: PDF, DOC, DOCX, TXT, JPG, PNG, PPT, PPTX'));
+    }
+  }
+});
+
 // Middleware
-app.use(helmet());
+app.use(helmet({
+  contentSecurityPolicy: {
+    useDefaults: true,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", "data:"],
+      connectSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      frameAncestors: ["'none'"],
+      formAction: ["'self'"]
+    }
+  },
+  crossOriginEmbedderPolicy: false
+}));
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: false }));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -98,6 +127,59 @@ function requireAuth(req, res, next) {
   return res.redirect('/login.html');
 }
 
+function safeFilename(name) {
+  return String(name || 'file').replace(/[^a-zA-Z0-9._-]/g, '_');
+}
+
+async function storeUploadedFile({ file, prefix, localDir }) {
+  const timestamp = Date.now();
+  const cleanName = safeFilename(file.originalname);
+  const objectKey = `${prefix}/${timestamp}_${cleanName}`;
+
+  if (isS3Enabled) {
+    await s3Client.send(new PutObjectCommand({
+      Bucket: S3_BUCKET,
+      Key: objectKey,
+      Body: file.buffer,
+      ContentType: file.mimetype || 'application/octet-stream'
+    }));
+    return {
+      storedFilename: objectKey,
+      filepath: `s3://${S3_BUCKET}/${objectKey}`
+    };
+  }
+
+  const localName = `${timestamp}_${cleanName}`;
+  const localPath = path.join(localDir, localName);
+  fs.writeFileSync(localPath, file.buffer);
+  return {
+    storedFilename: localName,
+    filepath: localPath
+  };
+}
+
+async function sendStoredFile({ res, storedFilename, filepath, localDir, downloadName }) {
+  if (isS3Enabled) {
+    const result = await s3Client.send(new GetObjectCommand({
+      Bucket: S3_BUCKET,
+      Key: storedFilename
+    }));
+    res.setHeader('Content-Type', result.ContentType || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFilename(downloadName || 'download')}"`);
+    if (result.Body) {
+      result.Body.pipe(res);
+      return;
+    }
+    return res.status(404).send('File not found');
+  }
+
+  const resolvedPath = filepath || path.join(localDir, storedFilename || '');
+  if (!resolvedPath || !fs.existsSync(resolvedPath)) {
+    return res.status(404).send('File not found');
+  }
+  return res.download(resolvedPath, downloadName || 'download');
+}
+
 // --- Basic admin auth middleware (HTTP Basic) ---
 function basicAuth(req, res, next) {
   const auth = req.headers.authorization;
@@ -124,10 +206,17 @@ app.get('/signup.html', (req, res) => {
 app.get('/login.html', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'login.html'));
 });
+app.get('/admin/tasks', basicAuth, (req, res) => {
+  res.sendFile(path.join(PRIVATE_DIR, 'admin-tasks.html'));
+});
+app.get('/admin/logout', (req, res) => {
+  res.setHeader('WWW-Authenticate', 'Basic realm="Admin Area", charset="UTF-8"');
+  return res.status(401).send('Logged out from admin area.');
+});
 
 // Protected dashboard route (served from private folder)
 app.get('/dashboard.html', requireAuth, (req, res) => {
-  res.sendFile(path.join(__dirname, 'private', 'dashboard.html'));
+  res.sendFile(path.join(PRIVATE_DIR, 'dashboard.html'));
 });
 
 // Signup route — stores hashed password
@@ -275,18 +364,20 @@ app.post('/api/submit', requireAuth, upload.single('file'), async (req, res) => 
     const type = xss(String(req.body.type || 'assignment').trim());
     const notes = xss(String(req.body.notes || '').trim());
 
-    if (!title) {
-      // Clean up uploaded file
-      fs.unlinkSync(req.file.path);
-      return res.status(400).json({ error: 'Title is required.' });
-    }
+    if (!title) return res.status(400).json({ error: 'Title is required.' });
+
+    const uploaded = await storeUploadedFile({
+      file: req.file,
+      prefix: `submissions/user-${userId}`,
+      localDir: SUBMISSIONS_DIR
+    });
 
     const submission = await db.createSubmission(userId, {
       title: title,
       type: type,
       filename: req.file.originalname,
-      storedFilename: req.file.filename,
-      filepath: req.file.path,
+      storedFilename: uploaded.storedFilename,
+      filepath: uploaded.filepath,
       notes: notes,
       status: 'pending'
     });
@@ -294,9 +385,6 @@ app.post('/api/submit', requireAuth, upload.single('file'), async (req, res) => 
     res.json({ success: true, submission: { id: submission.id, title: submission.title } });
   } catch (err) {
     console.error(err);
-    if (req.file && fs.existsSync(req.file.path)) {
-      fs.unlinkSync(req.file.path);
-    }
     res.status(500).json({ error: 'Server error.' });
   }
 });
@@ -317,6 +405,7 @@ app.get('/api/submissions', requireAuth, async (req, res) => {
       storedFilename: sub.stored_filename,
       filepath: sub.filepath,
       notes: sub.notes,
+      adminFeedback: sub.admin_feedback,
       submittedAt: sub.submitted_at,
       status: sub.status
     }));
@@ -328,7 +417,145 @@ app.get('/api/submissions', requireAuth, async (req, res) => {
   }
 });
 
+// Student tasks endpoints
+app.get('/api/tasks', requireAuth, async (req, res) => {
+  try {
+    const tasks = await db.getPublishedTasks();
+    const response = tasks.map(task => ({
+      id: task.id,
+      title: task.title,
+      description: task.description,
+      dueDate: task.due_date,
+      hasAttachment: Boolean(task.attachment_stored_filename),
+      createdAt: task.created_at
+    }));
+    res.json({ tasks: response });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error.' });
+  }
+});
+
+app.get('/api/tasks/:id/download', requireAuth, async (req, res) => {
+  try {
+    const taskId = parseInt(req.params.id, 10);
+    if (!Number.isInteger(taskId)) {
+      return res.status(400).json({ error: 'Invalid task id.' });
+    }
+
+    const task = await db.getTaskById(taskId);
+    if (!task || !task.is_published) {
+      return res.status(404).json({ error: 'Task not found.' });
+    }
+
+    if (!task.attachment_stored_filename) {
+      return res.status(404).json({ error: 'Attachment not found.' });
+    }
+    await sendStoredFile({
+      res,
+      storedFilename: task.attachment_stored_filename,
+      filepath: task.attachment_path,
+      localDir: TASKS_DIR,
+      downloadName: task.attachment_filename || 'task-attachment'
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error.' });
+  }
+});
+
 // --- Admin routes (protected by Basic Auth) ---
+app.post('/api/admin/tasks', basicAuth, uploadTaskAttachment.single('attachment'), async (req, res) => {
+  try {
+    const title = xss(String(req.body.title || '').trim());
+    const description = xss(String(req.body.description || '').trim());
+    const dueDateRaw = String(req.body.dueDate || '').trim();
+
+    if (!title) return res.status(400).json({ error: 'Task title is required.' });
+
+    let dueDate = null;
+    if (dueDateRaw) {
+      const parsed = new Date(dueDateRaw);
+      if (Number.isNaN(parsed.getTime())) {
+        return res.status(400).json({ error: 'Invalid due date.' });
+      }
+      dueDate = parsed.toISOString();
+    }
+
+    let uploaded = null;
+    if (req.file) {
+      uploaded = await storeUploadedFile({
+        file: req.file,
+        prefix: 'tasks',
+        localDir: TASKS_DIR
+      });
+    }
+
+    const task = await db.createTask({
+      title,
+      description,
+      dueDate,
+      attachmentFilename: req.file ? req.file.originalname : null,
+      attachmentStoredFilename: uploaded ? uploaded.storedFilename : null,
+      attachmentPath: uploaded ? uploaded.filepath : null,
+      isPublished: true
+    });
+
+    res.status(201).json({
+      success: true,
+      task: {
+        id: task.id,
+        title: task.title,
+        dueDate: task.due_date
+      }
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error.' });
+  }
+});
+
+app.get('/api/admin/tasks', basicAuth, async (req, res) => {
+  try {
+    const tasks = await db.getAllTasks();
+    res.json({ tasks });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error.' });
+  }
+});
+
+app.post('/api/admin/submissions/:id/status', basicAuth, async (req, res) => {
+  try {
+    const submissionId = parseInt(req.params.id, 10);
+    const status = String(req.body.status || '').trim().toLowerCase();
+    const adminFeedback = xss(String(req.body.adminFeedback || '').trim());
+
+    if (!Number.isInteger(submissionId) || submissionId <= 0) {
+      return res.status(400).send('Invalid submission id.');
+    }
+
+    if (!['pending', 'reviewed', 'graded'].includes(status)) {
+      return res.status(400).send('Invalid status.');
+    }
+
+    const existing = await db.getSubmissionById(submissionId);
+    if (!existing) {
+      return res.status(404).send('Submission not found.');
+    }
+
+    await db.updateSubmission(submissionId, {
+      status,
+      adminFeedback: adminFeedback || null
+    });
+
+    return res.redirect('/admin/submissions');
+  } catch (err) {
+    console.error(err);
+    return res.status(500).send('Server error');
+  }
+});
+
 // HTML summary of progress (includes username/email when available)
 app.get('/admin/progress', basicAuth, async (req, res) => {
   try {
@@ -351,6 +578,7 @@ app.get('/admin/progress', basicAuth, async (req, res) => {
         <a href="/admin/progress">View Progress</a>
         <a href="/admin/submissions">View Submissions</a>
         <a href="/admin/progress.csv">Export Progress CSV</a>
+        <a href="/admin/logout">Admin Logout</a>
       </div>
       <p>Users: ${allUsers.length}</p>`;
 
@@ -445,6 +673,13 @@ app.get('/admin/submissions', basicAuth, async (req, res) => {
       .status-graded{color:#065f46;font-weight:600}
       .download-link{color:#005fcc;text-decoration:none;font-weight:600}
       .download-link:hover{text-decoration:underline}
+      .actions form{display:flex;flex-direction:column;gap:.5rem}
+      .actions textarea{min-height:64px;resize:vertical;padding:.45rem;border:1px solid #ddd;border-radius:6px}
+      .action-row{display:flex;gap:.5rem;flex-wrap:wrap}
+      .btn{padding:.4rem .6rem;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;font-weight:600}
+      .btn-reviewed{background:#dbeafe;border-color:#93c5fd;color:#1e40af}
+      .btn-graded{background:#d1fae5;border-color:#86efac;color:#065f46}
+      .feedback{font-size:.85rem;color:#334155;margin-top:.25rem;white-space:pre-wrap}
       .empty-state{padding:2rem;text-align:center;color:#6b7280;font-style:italic}
       </style></head><body><div class="container">
       <h1>Student Submissions (Admin)</h1>
@@ -452,6 +687,7 @@ app.get('/admin/submissions', basicAuth, async (req, res) => {
         <a href="/admin/progress">View Progress</a>
         <a href="/admin/submissions">View Submissions</a>
         <a href="/admin/progress.csv">Export Progress CSV</a>
+        <a href="/admin/logout">Admin Logout</a>
       </div>`;
 
     if (submissions.length === 0) {
@@ -467,6 +703,7 @@ app.get('/admin/submissions', basicAuth, async (req, res) => {
             <th>Filename</th>
             <th>Submitted</th>
             <th>Status</th>
+            <th>Admin Feedback</th>
             <th>Actions</th>
           </tr>
         </thead>
@@ -486,7 +723,17 @@ app.get('/admin/submissions', basicAuth, async (req, res) => {
           <td>${xss(sub.filename || 'N/A')}</td>
           <td>${submittedDate}</td>
           <td class="status-${sub.status || 'pending'}">${xss(sub.status || 'pending')}</td>
-          <td><a href="/admin/submissions/${sub.id}/download" class="download-link">Download</a></td>
+          <td><div class="feedback">${xss(sub.admin_feedback || '-')}</div></td>
+          <td class="actions">
+            <a href="/admin/submissions/${sub.id}/download" class="download-link">Download</a>
+            <form method="post" action="/api/admin/submissions/${sub.id}/status">
+              <textarea name="adminFeedback" placeholder="Optional admin feedback...">${xss(sub.admin_feedback || '')}</textarea>
+              <div class="action-row">
+                <button class="btn btn-reviewed" type="submit" name="status" value="reviewed">Mark Reviewed</button>
+                <button class="btn btn-graded" type="submit" name="status" value="graded">Mark Graded</button>
+              </div>
+            </form>
+          </td>
         </tr>`;
       }
 
@@ -511,20 +758,13 @@ app.get('/admin/submissions/:id/download', basicAuth, async (req, res) => {
       return res.status(404).send('Submission not found');
     }
 
-    const filePath = submission.filepath || path.join(SUBMISSIONS_DIR, submission.stored_filename);
-    
-    if (!fs.existsSync(filePath)) {
-      return res.status(404).send('File not found');
-    }
-
     const originalName = submission.filename || 'submission';
-    res.download(filePath, originalName, (err) => {
-      if (err) {
-        console.error('Error downloading file:', err);
-        if (!res.headersSent) {
-          res.status(500).send('Error downloading file');
-        }
-      }
+    await sendStoredFile({
+      res,
+      storedFilename: submission.stored_filename,
+      filepath: submission.filepath,
+      localDir: SUBMISSIONS_DIR,
+      downloadName: originalName
     });
   } catch (err) {
     console.error(err);
@@ -532,6 +772,35 @@ app.get('/admin/submissions/:id/download', basicAuth, async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`Server listening on port ${PORT}`);
-});
+async function ensureTaskSchema() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS tasks (
+      id SERIAL PRIMARY KEY,
+      title VARCHAR(255) NOT NULL,
+      description TEXT,
+      due_date TIMESTAMP NULL,
+      attachment_filename VARCHAR(255),
+      attachment_stored_filename VARCHAR(255),
+      attachment_path TEXT,
+      is_published BOOLEAN DEFAULT TRUE,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await query(`
+    ALTER TABLE submissions
+    ADD COLUMN IF NOT EXISTS admin_feedback TEXT
+  `);
+}
+
+ensureTaskSchema()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`Server listening on port ${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error('Failed to initialize database schema:', err);
+    process.exit(1);
+  });

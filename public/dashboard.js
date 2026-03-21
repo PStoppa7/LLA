@@ -6,6 +6,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadSubmissions();
   await loadProgress();
   await loadResults();
+  await loadTasks();
 });
 
 // Navigation functionality
@@ -33,6 +34,8 @@ function initNavigation() {
         } else if (targetSection === 'progress') {
           loadProgress();
           loadResults();
+        } else if (targetSection === 'tasks') {
+          loadTasks();
         }
       }
     });
@@ -141,6 +144,7 @@ async function loadSubmissions() {
             <strong>Submitted:</strong> ${formatDate(sub.submittedAt)}
           </span>
           ${sub.notes ? `<div class="submission-notes"><strong>Notes:</strong> ${escapeHtml(sub.notes)}</div>` : ''}
+          ${sub.adminFeedback ? `<div class="submission-notes"><strong>Tutor feedback:</strong> ${escapeHtml(sub.adminFeedback)}</div>` : ''}
         </div>
         ${sub.status ? `<div class="submission-status status-${sub.status}">${escapeHtml(sub.status)}</div>` : ''}
       </div>
@@ -237,6 +241,43 @@ async function loadResults() {
     `).join('');
   } catch (err) {
     container.innerHTML = '<p class="error-text">Error loading results.</p>';
+  }
+}
+
+// Load assigned tasks
+async function loadTasks() {
+  const container = document.getElementById('tasks-list');
+  if (!container) return;
+
+  try {
+    const response = await fetch('/api/tasks');
+    const data = await response.json();
+
+    if (!response.ok) {
+      container.innerHTML = '<p class="error-text">Unable to load tasks.</p>';
+      return;
+    }
+
+    const tasks = data.tasks || [];
+    if (tasks.length === 0) {
+      container.innerHTML = '<p class="empty-state">No tasks have been published yet.</p>';
+      return;
+    }
+
+    container.innerHTML = tasks.map(task => `
+      <div class="result-item">
+        <div class="result-header">
+          <span class="result-question">${escapeHtml(task.title || 'Untitled Task')}</span>
+          ${task.dueDate ? `<span class="badge assignment">Due ${formatDate(task.dueDate)}</span>` : '<span class="badge homework">No due date</span>'}
+        </div>
+        <div class="result-details">
+          <span>${escapeHtml(task.description || 'No description provided.')}</span>
+          ${task.hasAttachment ? `<a class="download-link" href="/api/tasks/${task.id}/download">Download attachment</a>` : '<span class="meta-item">No attachment</span>'}
+        </div>
+      </div>
+    `).join('');
+  } catch (err) {
+    container.innerHTML = '<p class="error-text">Error loading tasks.</p>';
   }
 }
 

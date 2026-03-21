@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS submissions (
   stored_filename VARCHAR(255) NOT NULL,
   filepath TEXT NOT NULL,
   notes TEXT,
+  admin_feedback TEXT,
   status VARCHAR(50) DEFAULT 'pending',
   submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -50,6 +51,24 @@ CREATE TABLE IF NOT EXISTS progress (
 CREATE INDEX IF NOT EXISTS idx_progress_user_id ON progress(user_id);
 CREATE INDEX IF NOT EXISTS idx_progress_created_at ON progress(created_at DESC);
 
+-- Tasks table (admin-created tasks for students)
+CREATE TABLE IF NOT EXISTS tasks (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(255) NOT NULL,
+  description TEXT,
+  due_date TIMESTAMP NULL,
+  attachment_filename VARCHAR(255),
+  attachment_stored_filename VARCHAR(255),
+  attachment_path TEXT,
+  is_published BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_tasks_due_date ON tasks(due_date);
+CREATE INDEX IF NOT EXISTS idx_tasks_published ON tasks(is_published);
+CREATE INDEX IF NOT EXISTS idx_tasks_created_at ON tasks(created_at DESC);
+
 -- Function to update updated_at timestamp
 CREATE OR REPLACE FUNCTION update_updated_at_column()
 RETURNS TRIGGER AS $$
@@ -65,6 +84,10 @@ CREATE TRIGGER update_users_updated_at BEFORE UPDATE ON users
 
 -- Trigger to automatically update updated_at on submissions table
 CREATE TRIGGER update_submissions_updated_at BEFORE UPDATE ON submissions
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- Trigger to automatically update updated_at on tasks table
+CREATE TRIGGER update_tasks_updated_at BEFORE UPDATE ON tasks
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 

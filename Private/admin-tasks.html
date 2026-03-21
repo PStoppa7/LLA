@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Admin Tasks — Nthabeleng Tutor</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="site-header" role="banner">
+    <div class="container header-inner">
+      <h1 class="brand">Nthabeleng Tutor Admin</h1>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">
+        <span class="menu-toggle-label">Menu</span>
+        <span class="menu-toggle-icon" aria-hidden="true"></span>
+      </button>
+      <nav id="primary-nav" class="site-nav" role="navigation" aria-label="Admin">
+        <ul class="nav-list">
+          <li><a href="/admin/tasks">Tasks</a></li>
+          <li><a href="/admin/submissions">Submissions</a></li>
+          <li><a href="/admin/progress">Progress</a></li>
+          <li><a href="/admin/logout">Admin Logout</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container dashboard-main" role="main">
+    <div class="dashboard-header">
+      <h1>Manage Student Tasks</h1>
+      <p class="welcome-text">Create tasks here and they will appear automatically on each student's dashboard.</p>
+    </div>
+
+    <section class="card">
+      <h2>Create Task</h2>
+      <form id="admin-task-form" enctype="multipart/form-data">
+        <div class="form-row">
+          <label for="task-title">Task title</label>
+          <input id="task-title" name="title" type="text" required />
+        </div>
+        <div class="form-row">
+          <label for="task-description">Description</label>
+          <textarea id="task-description" name="description" rows="4" placeholder="Instructions for students..."></textarea>
+        </div>
+        <div class="form-row">
+          <label for="task-due-date">Due date (optional)</label>
+          <input id="task-due-date" name="dueDate" type="datetime-local" />
+        </div>
+        <div class="form-row">
+          <label for="task-attachment">Attachment (optional)</label>
+          <input id="task-attachment" name="attachment" type="file" accept=".pdf,.doc,.docx,.txt,.jpg,.jpeg,.png,.ppt,.pptx" />
+          <small>Supported: PDF, DOC, DOCX, TXT, JPG, PNG, PPT, PPTX (max 15 MB).</small>
+        </div>
+
+        <div id="admin-task-error" class="error" hidden></div>
+        <div id="admin-task-success" class="success" hidden></div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn primary">Publish task</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Published Tasks</h2>
+      <div id="admin-tasks-list" class="results-container">
+        <p class="loading-text">Loading tasks...</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/admin-tasks.js" defer></script>
+  <script src="/nav.js" defer></script>
+</body>
+</html>

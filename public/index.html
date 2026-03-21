@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Nthabeleng Tutor</title>
-  <meta name="description" content="Nthabeleng Tutor — practice, get feedback, and track progress" />
+  <title>Nthabeleng Tutor | Personalized Student Learning Support</title>
+  <meta name="description" content="Nthabeleng Tutor helps students practice consistently, receive fast feedback, and track progress with confidence." />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -13,9 +13,13 @@
   <header class="site-header" role="banner">
     <div class="container header-inner">
       <h1 class="brand">Nthabeleng Tutor</h1>
-      <nav role="navigation" aria-label="Primary">
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">
+        <span class="menu-toggle-label">Menu</span>
+        <span class="menu-toggle-icon" aria-hidden="true"></span>
+      </button>
+      <nav id="primary-nav" class="site-nav" role="navigation" aria-label="Primary">
         <ul class="nav-list">
-          <li><a href="public/index.html">Home</a></li>
+          <li><a href="/">Home</a></li>
           <li><a href="signup.html">Sign up</a></li>
           <li><a href="login.html">Log in</a></li>
         </ul>
@@ -27,32 +31,17 @@
   <section class="hero" role="region" aria-labelledby="hero-title">
     <div class="container hero-inner">
       <div class="hero-content">
-        <h2 id="hero-title">Welcome to Nthabeleng Tutor</h2>
+        <p class="eyebrow">Trusted academic support</p>
+        <h2 id="hero-title">Build stronger learning habits and measurable progress</h2>
         <p class="hero-lead">
-          Learn a little every day. Build confidence with short practice tasks, immediate feedback, and clear progress tracking.
-        </p>
-        <p class="hero-moto" aria-hidden="false">
-          "Small steps, big progress" — start now and celebrate every win.
+          Give students a focused place to practice, submit assignments, and monitor performance with clear, actionable feedback.
         </p>
 
         <div class="hero-actions">
           <a class="btn primary" href="signup.html">Get started</a>
-          <a class="btn ghost" href="#practice">Practice now</a>
+          <a class="btn ghost" href="#practice">View demo practice</a>
         </div>
       </div>
-
-      <!-- Decorative graphic (non-essential, aria-hidden) -->
-      <svg class="hero-graphic" viewBox="0 0 600 400" role="img" aria-hidden="true" focusable="false">
-        <defs>
-          <linearGradient id="g1" x1="0" x2="1">
-            <stop offset="0" stop-color="#ffd166" />
-            <stop offset="1" stop-color="#06d6a0" />
-          </linearGradient>
-        </defs>
-        <g fill="url(#g1)" opacity="0.95">
-          <path d="M480 20c80 0 80 120 0 120-80 0-120-80-200-80S160 120 80 120 0 20 80 20s160 40 240 0 160 0 160 0z"/>
-        </g>
-      </svg>
     </div>
   </section>
 
@@ -94,5 +83,6 @@
 
   <script src="practice.js" defer></script>
   <script src="progress.js" defer></script>
+  <script src="nav.js" defer></script>
 </body>
 </html>

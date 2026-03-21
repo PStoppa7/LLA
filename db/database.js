@@ -124,6 +124,10 @@ async function updateSubmission(submissionId, updates) {
     fields.push(`notes = $${paramCount++}`);
     values.push(updates.notes);
   }
+  if (updates.adminFeedback !== undefined) {
+    fields.push(`admin_feedback = $${paramCount++}`);
+    values.push(updates.adminFeedback);
+  }
 
   if (fields.length === 0) return null;
 
@@ -168,6 +172,43 @@ async function getAllProgress() {
   return result.rows;
 }
 
+// ==================== TASKS ====================
+
+async function createTask(taskData) {
+  const { title, description, dueDate, attachmentFilename, attachmentStoredFilename, attachmentPath, isPublished } = taskData;
+  const result = await query(
+    `INSERT INTO tasks (title, description, due_date, attachment_filename, attachment_stored_filename, attachment_path, is_published)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+    [
+      title,
+      description || null,
+      dueDate || null,
+      attachmentFilename || null,
+      attachmentStoredFilename || null,
+      attachmentPath || null,
+      isPublished !== false
+    ]
+  );
+  return result.rows[0];
+}
+
+async function getAllTasks() {
+  const result = await query('SELECT * FROM tasks ORDER BY created_at DESC');
+  return result.rows;
+}
+
+async function getPublishedTasks() {
+  const result = await query(
+    'SELECT * FROM tasks WHERE is_published = TRUE ORDER BY COALESCE(due_date, created_at) ASC, created_at DESC'
+  );
+  return result.rows;
+}
+
+async function getTaskById(taskId) {
+  const result = await query('SELECT * FROM tasks WHERE id = $1', [taskId]);
+  return result.rows[0] || null;
+}
+
 // ==================== STATISTICS ====================
 
 async function getUserStats(userId) {
@@ -205,6 +246,12 @@ module.exports = {
   getProgressByUserId,
   createProgress,
   getAllProgress,
+
+  // Tasks
+  createTask,
+  getAllTasks,
+  getPublishedTasks,
+  getTaskById,
   
   // Statistics
   getUserStats,

@@ -10,7 +10,11 @@
   <header class="site-header" role="banner">
     <div class="container header-inner">
       <h1 class="brand">Nthabeleng Tutor</h1>
-      <nav role="navigation" aria-label="Primary">
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">
+        <span class="menu-toggle-label">Menu</span>
+        <span class="menu-toggle-icon" aria-hidden="true"></span>
+      </button>
+      <nav id="primary-nav" class="site-nav" role="navigation" aria-label="Primary">
         <ul class="nav-list">
           <li><a href="/">Home</a></li>
           <li><a href="/dashboard.html">Dashboard</a></li>
@@ -31,16 +35,45 @@
       <aside class="dashboard-sidebar" role="navigation" aria-label="Dashboard navigation">
         <nav class="sidebar-nav">
           <button class="nav-item active" data-section="submit" aria-label="Submit Assignment">
-            <span class="nav-icon">📤</span>
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 16V4"></path>
+                <path d="M7 9l5-5 5 5"></path>
+                <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"></path>
+              </svg>
+            </span>
             <span class="nav-text">Submit Assignment</span>
           </button>
           <button class="nav-item" data-section="submissions" aria-label="My Submissions">
-            <span class="nav-icon">📋</span>
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <rect x="7" y="4" width="10" height="4" rx="1"></rect>
+                <path d="M9 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3"></path>
+                <path d="M8 12h8"></path>
+                <path d="M8 16h6"></path>
+              </svg>
+            </span>
             <span class="nav-text">My Submissions</span>
           </button>
           <button class="nav-item" data-section="progress" aria-label="Progress & Results">
-            <span class="nav-icon">📊</span>
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M4 19V9"></path>
+                <path d="M10 19V5"></path>
+                <path d="M16 19v-7"></path>
+                <path d="M22 19v-3"></path>
+              </svg>
+            </span>
             <span class="nav-text">Progress & Results</span>
+          </button>
+          <button class="nav-item" data-section="tasks" aria-label="Assigned Tasks">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M9 11l3 3L22 4"></path>
+                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+              </svg>
+            </span>
+            <span class="nav-text">Assigned Tasks</span>
           </button>
         </nav>
       </aside>
@@ -68,7 +101,7 @@
               <div class="form-row">
                 <label for="submission-file">Upload File</label>
                 <input id="submission-file" name="file" type="file" required accept=".pdf,.doc,.docx,.txt,.jpg,.jpeg,.png" />
-                <small>Accepted formats: PDF, DOC, DOCX, TXT, JPG, PNG (Max 10MB)</small>
+                <small>Accepted formats: PDF, DOC, DOCX, TXT, JPG, PNG (max 10 MB).</small>
               </div>
               <div class="form-row">
                 <label for="submission-notes">Notes (Optional)</label>
@@ -118,6 +151,16 @@
             </div>
           </div>
         </section>
+
+        <section id="section-tasks" class="dashboard-section">
+          <div class="card">
+            <h2>Assigned Tasks</h2>
+            <p class="welcome-text">Tasks uploaded by your tutor are listed below.</p>
+            <div id="tasks-list" class="results-container">
+              <p class="loading-text">Loading tasks...</p>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   </main>
@@ -129,5 +172,6 @@
   </footer>
 
   <script src="/dashboard.js" defer></script>
+  <script src="/nav.js" defer></script>
 </body>
 </html>
