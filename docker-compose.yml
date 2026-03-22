@@ -1,0 +1,32 @@
+version: '3.8'
+
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://postgres:11March1999%24@db:5432/nthabeleng
+      - SESSION_SECRET=${SESSION_SECRET}
+      - ADMIN_USER=${ADMIN_USER}
+      - ADMIN_PASS=${ADMIN_PASS}
+    depends_on:
+      - db
+    volumes:
+      - ./submissions:/app/submissions
+      - ./task-files:/app/task-files
+
+  db:
+    image: postgres:15
+    environment:
+      - POSTGRES_DB=nthabeleng
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=11March1999%24
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+volumes:
+  postgres_data:
