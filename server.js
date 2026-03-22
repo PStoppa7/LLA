@@ -206,6 +206,12 @@ app.get('/signup.html', (req, res) => {
 app.get('/login.html', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'login.html'));
 });
+app.get('/about.html', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'about.html'));
+});
+app.get('/contact.html', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'contact.html'));
+});
 app.get('/admin/tasks', basicAuth, (req, res) => {
   res.sendFile(path.join(PRIVATE_DIR, 'admin-tasks.html'));
 });
